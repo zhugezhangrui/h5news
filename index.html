@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0a0a0c" />
+  <title>控烟 · 公交站里的冲突</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"SF Pro SC"', '"PingFang SC"', '"Microsoft YaHei"', 'system-ui', 'sans-serif'],
+          },
+          keyframes: {
+            shimmer: {
+              '0%, 100%': { opacity: '0.35' },
+              '50%': { opacity: '0.85' },
+            },
+            'fade-up': {
+              from: { opacity: '0', transform: 'translateY(14px)' },
+              to: { opacity: '1', transform: 'translateY(0)' },
+            },
+            'fade-in': {
+              from: { opacity: '0' },
+              to: { opacity: '1' },
+            },
+            'slide-in-right': {
+              from: { opacity: '0', transform: 'translateX(28px)' },
+              to: { opacity: '1', transform: 'translateX(0)' },
+            },
+            'slide-in-left': {
+              from: { opacity: '0', transform: 'translateX(-24px)' },
+              to: { opacity: '1', transform: 'translateX(0)' },
+            },
+            'scale-in': {
+              from: { opacity: '0', transform: 'scale(0.96) translateY(10px)' },
+              to: { opacity: '1', transform: 'scale(1) translateY(0)' },
+            },
+          },
+          animation: {
+            shimmer: 'shimmer 2.5s ease-in-out infinite',
+            'fade-up': 'fade-up 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards',
+            'fade-in': 'fade-in 0.55s ease forwards',
+            'slide-in-right': 'slide-in-right 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards',
+            'slide-in-left': 'slide-in-left 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards',
+            'scale-in': 'scale-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards',
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    html, body {
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+      background: #070708;
+    }
+    .grain {
+      pointer-events: none;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.07'/%3E%3C/svg%3E");
+    }
+    @keyframes fade-up-panel {
+      from { opacity: 0; transform: translateY(14px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes slide-in-right-panel {
+      from { opacity: 0; transform: translateX(28px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+    .panel {
+      display: none;
+      opacity: 0;
+      transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .panel.is-active {
+      display: flex;
+      opacity: 1;
+    }
+    #panel-chat.is-active {
+      animation: slide-in-right-panel 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    #panel-smoke.is-active {
+      animation: fade-up-panel 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    #smoke-canvas {
+      transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #smoke-canvas.is-cleared {
+      opacity: 0 !important;
+      pointer-events: none;
+    }
+    #smoke-glow {
+      opacity: 0;
+      transition: opacity 0.7s ease;
+    }
+    #smoke-glow.is-on {
+      opacity: 1;
+    }
+    .cover-line {
+      opacity: 0;
+      animation: fade-up-panel 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .cover-line:nth-child(1) { animation-delay: 0.08s; }
+    .cover-line:nth-child(2) { animation-delay: 0.18s; }
+    .cover-line:nth-child(3) { animation-delay: 0.38s; }
+    .cover-cta {
+      opacity: 0;
+      animation: fade-up-panel 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      animation-delay: 0.72s;
+    }
+    @keyframes scale-in-bubble {
+      from { opacity: 0; transform: scale(0.96) translateY(10px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .bubble-new {
+      animation: scale-in-bubble 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+  </style>
+</head>
+<body class="antialiased text-zinc-100 selection:bg-amber-500/30">
+  <div class="relative flex h-full min-h-[100dvh] flex-col bg-gradient-to-b from-[#050507] via-[#0a0a10] to-[#060608]">
+    <div class="grain absolute inset-0 opacity-90"></div>
+    <div
+      class="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_120%_80%_at_50%_-20%,rgba(251,191,36,0.08),transparent_55%),radial-gradient(ellipse_80%_50%_at_100%_100%,rgba(59,130,246,0.06),transparent_50%)]"
+    ></div>
+
+    <main class="relative z-10 mx-auto flex h-full w-full max-w-md flex-col px-5 pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]">
+
+      <!-- 第一屏：悬念封面 -->
+      <section id="panel-cover" class="panel is-active min-h-0 flex-1 flex-col justify-between py-8">
+        <div class="space-y-6 pt-6">
+          <p class="cover-line text-xs font-medium uppercase tracking-[0.35em] text-amber-500/90">互动报道 · 控烟</p>
+          <h1 class="cover-line text-[1.65rem] font-semibold leading-tight tracking-tight text-white md:text-4xl">
+            公交站里<br />
+            <span class="bg-gradient-to-r from-zinc-100 to-zinc-500 bg-clip-text text-transparent">一支烟的距离</span>
+          </h1>
+          <p class="cover-line text-sm leading-relaxed text-zinc-400">
+            一则涉深圳公交站台「劝烟」的冲突视频在网络发酵：<span class="text-zinc-300">劝说禁烟者与吸烟者发生口角并升级为肢体冲突</span>，警方通报介入调查。公共空间里的烟草问题，再次被推到台前。
+          </p>
+        </div>
+        <div class="cover-cta pb-4">
+          <button
+            id="btn-enter-chat"
+            type="button"
+            class="group relative w-full overflow-hidden rounded-2xl border border-white/10 bg-white/[0.04] py-4 text-sm font-medium text-white shadow-lg shadow-black/40 backdrop-blur-sm transition hover:border-amber-500/40 hover:bg-white/[0.07] active:scale-[0.98]"
+          >
+            <span class="relative z-10">进入模拟对话</span>
+            <span class="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-amber-500/15 to-transparent transition duration-700 group-hover:translate-x-full"></span>
+          </button>
+          <p class="mt-4 text-center text-[11px] text-zinc-600">内容基于公开报道归纳，用于公益宣传</p>
+        </div>
+      </section>
+
+      <!-- 第二屏：模拟对话 -->
+      <section id="panel-chat" class="panel min-h-0 flex-1 flex-col pt-6">
+        <header class="mb-6 flex shrink-0 items-center justify-between">
+          <button
+            id="btn-back-cover"
+            type="button"
+            class="rounded-full border border-white/10 px-3 py-1.5 text-xs text-zinc-400 transition hover:border-white/20 hover:text-zinc-200"
+          >
+            ← 返回
+          </button>
+          <span class="text-xs text-zinc-500">模拟对话 · 点击继续</span>
+        </header>
+        <div id="chat-stream" class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pb-4 [-webkit-overflow-scrolling:touch]"></div>
+        <div class="shrink-0 border-t border-white/5 pt-4">
+          <button
+            id="btn-next-line"
+            type="button"
+            class="w-full rounded-2xl bg-gradient-to-r from-zinc-100 to-zinc-300 py-4 text-sm font-semibold text-zinc-900 shadow-xl shadow-amber-900/10 transition active:scale-[0.99]"
+          >
+            下一句
+          </button>
+        </div>
+      </section>
+
+      <!-- 第三屏：烟雾擦除 -->
+      <section id="panel-smoke" class="panel min-h-0 flex-1 flex-col pt-6">
+        <header class="mb-4 flex shrink-0 items-center justify-between">
+          <button
+            id="btn-back-chat"
+            type="button"
+            class="rounded-full border border-white/10 px-3 py-1.5 text-xs text-zinc-400 transition hover:border-white/20"
+          >
+            ← 对话
+          </button>
+          <span class="text-xs text-zinc-500">涂抹驱散烟雾</span>
+        </header>
+
+        <div
+          id="smoke-wrap"
+          class="relative flex min-h-[52vh] w-full flex-col items-center justify-end overflow-hidden rounded-2xl border border-white/10 bg-zinc-950/60 shadow-[0_0_80px_rgba(0,0,0,0.45)]"
+        >
+          <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-8 pb-10 pt-16 text-center">
+            <p class="mb-3 text-xs font-medium uppercase tracking-[0.35em] text-amber-500/90">无烟倡议</p>
+            <h2 class="text-2xl font-semibold leading-snug text-white md:text-3xl">
+              公共场所全面禁烟<br /><span class="text-zinc-400">需要规则，也需要彼此的克制</span>
+            </h2>
+            <p class="mt-6 max-w-sm text-sm leading-relaxed text-zinc-500">
+              《深圳经济特区控制吸烟条例》明确室内外禁烟区域；电子烟参照卷烟有关规定执行。遇到违规可劝导或向场所管理方、12345 热线反映。
+            </p>
+          </div>
+          <canvas id="smoke-canvas" class="absolute inset-0 touch-none" style="cursor: crosshair; touch-action: none;"></canvas>
+          <div
+            id="smoke-glow"
+            class="pointer-events-none absolute inset-0 bg-gradient-to-t from-emerald-950/30 via-transparent to-transparent"
+          ></div>
+          <div id="smoke-hint" class="pointer-events-none absolute bottom-6 left-0 right-0 flex justify-center">
+            <span class="animate-shimmer rounded-full border border-white/15 bg-black/40 px-4 py-2 text-xs text-zinc-300 backdrop-blur-md">用手指涂抹屏幕，驱散烟雾</span>
+          </div>
+        </div>
+
+        <p class="mt-5 shrink-0 text-center text-[11px] leading-relaxed text-zinc-600">
+          控烟不是「找茬」，而是对呼吸权的平等守护。<br />你愿意转发这条倡议吗？
+        </p>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      var DIALOGUE = [
+        { side: 'aside', text: '深圳 · 公交站台，晚高峰。有人在候车区使用电子烟。' },
+        { side: 'a', text: '您好，站台禁烟，能麻烦把烟收一下吗？旁边还有等车的小朋友。' },
+        { side: 'b', text: '我就抽两口，碍着你了？' },
+        { side: 'a', text: '二手烟和电子烟气溶胶都会影响周围的人，这是公共场所的规则。' },
+        { side: 'b', text: '少管闲事。' },
+        { side: 'aside', text: '争执升级。网上流传的视频里，劝说者与吸烟者发生肢体冲突，警方介入调查。' },
+        { side: 'aside', text: '一支烟背后，是公共空间里的边界、规则与相互尊重。' },
+      ];
+
+      var panelCover = document.getElementById('panel-cover');
+      var panelChat = document.getElementById('panel-chat');
+      var panelSmoke = document.getElementById('panel-smoke');
+      var chatStream = document.getElementById('chat-stream');
+      var btnEnter = document.getElementById('btn-enter-chat');
+      var btnBackCover = document.getElementById('btn-back-cover');
+      var btnNext = document.getElementById('btn-next-line');
+      var btnBackChat = document.getElementById('btn-back-chat');
+
+      var lineIndex = 0;
+
+      function showPanel(which) {
+        panelCover.classList.toggle('is-active', which === 'cover');
+        panelChat.classList.toggle('is-active', which === 'chat');
+        panelSmoke.classList.toggle('is-active', which === 'smoke');
+      }
+
+      function bubbleHtml(msg, isNew) {
+        var isAside = msg.side === 'aside';
+        var isA = msg.side === 'a';
+        var base =
+          'max-w-[92%] px-4 py-3 text-center text-xs leading-relaxed text-zinc-500 mx-auto rounded-xl border border-white/5 bg-white/[0.03]';
+        var left =
+          'ml-0 mr-auto max-w-[88%] rounded-2xl rounded-tl-sm border border-emerald-500/20 bg-emerald-950/40 px-4 py-3 text-sm text-emerald-50/95 shadow-lg shadow-black/20';
+        var right =
+          'ml-auto mr-0 max-w-[88%] rounded-2xl rounded-tr-sm border border-rose-500/20 bg-rose-950/35 px-4 py-3 text-sm text-rose-50/95 shadow-lg shadow-black/20';
+        var cls = isAside ? base : isA ? left : right;
+        var inner;
+        if (isAside) {
+          inner = escapeHtml(msg.text);
+        } else {
+          var label = isA ? '劝说者' : '吸烟者';
+          var lc = isA ? 'text-emerald-400/80' : 'text-rose-400/80';
+          inner =
+            '<span class="block text-[10px] font-medium uppercase tracking-wider ' +
+            lc +
+            '">' +
+            label +
+            '</span><span class="mt-1 block">' +
+            escapeHtml(msg.text) +
+            '</span>';
+        }
+        var anim = isNew ? ' bubble-new' : '';
+        return '<div class="' + cls + anim + '">' + inner + '</div>';
+      }
+
+      function escapeHtml(s) {
+        var d = document.createElement('div');
+        d.textContent = s;
+        return d.innerHTML;
+      }
+
+      function renderChat(upToIndex) {
+        chatStream.innerHTML = '';
+        for (var i = 0; i <= upToIndex; i++) {
+          var isNew = i === upToIndex;
+          chatStream.insertAdjacentHTML('beforeend', bubbleHtml(DIALOGUE[i], isNew));
+        }
+        chatStream.scrollTop = chatStream.scrollHeight;
+      }
+
+      function updateNextButton() {
+        if (lineIndex >= DIALOGUE.length - 1) {
+          btnNext.textContent = '进入互动：擦除烟雾';
+        } else {
+          btnNext.textContent = '下一句';
+        }
+      }
+
+      btnEnter.addEventListener('click', function () {
+        lineIndex = 0;
+        renderChat(0);
+        updateNextButton();
+        showPanel('chat');
+      });
+
+      btnBackCover.addEventListener('click', function () {
+        lineIndex = 0;
+        chatStream.innerHTML = '';
+        showPanel('cover');
+      });
+
+      btnNext.addEventListener('click', function () {
+        if (lineIndex < DIALOGUE.length - 1) {
+          lineIndex++;
+          renderChat(lineIndex);
+          updateNextButton();
+        } else {
+          showPanel('smoke');
+          initSmokeCanvas();
+        }
+      });
+
+      btnBackChat.addEventListener('click', function () {
+        showPanel('chat');
+      });
+
+      /* ---------- Canvas 烟雾擦除 ---------- */
+      var smokeWrap = document.getElementById('smoke-wrap');
+      var smokeCanvas = document.getElementById('smoke-canvas');
+      var smokeHint = document.getElementById('smoke-hint');
+      var smokeGlow = document.getElementById('smoke-glow');
+
+      var smokeProgress = 0;
+      var smokeCleared = false;
+      var drawing = false;
+      var smokeInitialized = false;
+
+      function paintSmoke(ctx, w, h) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = 'rgba(12, 14, 18, 0.97)';
+        ctx.fillRect(0, 0, w, h);
+        var i;
+        for (i = 0; i < 70; i++) {
+          var x = Math.random() * w;
+          var y = Math.random() * h;
+          var r = 60 + Math.random() * 140;
+          var g = ctx.createRadialGradient(x, y, 0, x, y, r);
+          g.addColorStop(0, 'rgba(90, 95, 110, 0.55)');
+          g.addColorStop(0.45, 'rgba(55, 58, 68, 0.25)');
+          g.addColorStop(1, 'rgba(55, 58, 68, 0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+        }
+        ctx.fillStyle = 'rgba(180, 185, 200, 0.12)';
+        for (i = 0; i < 400; i++) {
+          ctx.fillRect(Math.random() * w, Math.random() * h, 2 + Math.random() * 3, 1);
+        }
+        ctx.restore();
+      }
+
+      function resizeSmoke() {
+        if (!smokeWrap || !smokeCanvas) return;
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        var w = smokeWrap.clientWidth;
+        var h = smokeWrap.clientHeight;
+        smokeCanvas.width = w * dpr;
+        smokeCanvas.height = h * dpr;
+        smokeCanvas.style.width = w + 'px';
+        smokeCanvas.style.height = h + 'px';
+        var ctx = smokeCanvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        if (!smokeCleared) {
+          paintSmoke(ctx, w, h);
+          smokeProgress = 0;
+        }
+      }
+
+      function eraseAt(clientX, clientY) {
+        if (smokeCleared) return;
+        var rect = smokeCanvas.getBoundingClientRect();
+        var x = clientX - rect.left;
+        var y = clientY - rect.top;
+        var ctx = smokeCanvas.getContext('2d');
+        var brush = 48;
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.beginPath();
+        ctx.arc(x, y, brush, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalCompositeOperation = 'source-over';
+
+        smokeProgress += (Math.PI * brush * brush) / (rect.width * rect.height) * 0.35;
+        if (smokeProgress > 0.42) {
+          smokeCleared = true;
+          smokeCanvas.classList.add('is-cleared');
+          smokeGlow.classList.add('is-on');
+          if (smokeHint) smokeHint.style.display = 'none';
+        }
+      }
+
+      function onPointerDown(e) {
+        if (smokeCleared) return;
+        drawing = true;
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch (_) {}
+        eraseAt(e.clientX, e.clientY);
+      }
+
+      function onPointerMove(e) {
+        if (smokeCleared) return;
+        if (drawing || e.buttons === 1 || e.pressure > 0) {
+          eraseAt(e.clientX, e.clientY);
+        }
+      }
+
+      function onPointerUp(e) {
+        drawing = false;
+        try {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        } catch (_) {}
+      }
+
+      function initSmokeCanvas() {
+        smokeCleared = false;
+        smokeProgress = 0;
+        smokeCanvas.classList.remove('is-cleared');
+        smokeGlow.classList.remove('is-on');
+        if (smokeHint) smokeHint.style.display = 'flex';
+        resizeSmoke();
+
+        if (!smokeInitialized) {
+          smokeInitialized = true;
+          smokeCanvas.addEventListener('pointerdown', onPointerDown);
+          smokeCanvas.addEventListener('pointermove', onPointerMove);
+          smokeCanvas.addEventListener('pointerup', onPointerUp);
+          smokeCanvas.addEventListener('pointercancel', function () {
+            drawing = false;
+          });
+          if (window.ResizeObserver) {
+            var ro = new ResizeObserver(function () {
+              if (panelSmoke.classList.contains('is-active') && !smokeCleared) resizeSmoke();
+            });
+            ro.observe(smokeWrap);
+          }
+          window.addEventListener('orientationchange', function () {
+            setTimeout(resizeSmoke, 300);
+          });
+        }
+      }
+    })();
+  </script>
+</body>
+</html>
